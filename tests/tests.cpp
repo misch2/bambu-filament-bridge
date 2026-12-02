@@ -18,12 +18,12 @@
 using namespace bfb;
 using namespace bfb::test;
 using namespace std::chrono_literals;
-#define CHECK(value)                                                                    \
-  do {                                                                                  \
-    if (!(value))                                                                       \
-      throw std::runtime_error(std::string(__func__) + ":" + std::to_string(__LINE__) + \
-                               " " #value);                                             \
+#define CHECK(value)                                                                                 \
+  do {                                                                                               \
+    if (!(value))                                                                                    \
+      throw std::runtime_error(std::string(__func__) + ":" + std::to_string(__LINE__) + " " #value); \
   } while (false)
+
 template <class F>
 void wait_until(F predicate) {
   std::mutex mutex;
@@ -35,6 +35,7 @@ void wait_until(F predicate) {
     cv.wait_for(lock, 1ms);
   }
 }
+
 Config config() {
   Config c;
   c.printer_id = "TEST_DEVICE";
@@ -44,6 +45,7 @@ Config config() {
   c.http_bind = "127.0.0.1";
   return c;
 }
+
 Timing timing() {
   Timing t;
   t.reply = t.verification = 60ms;
@@ -55,37 +57,42 @@ Timing timing() {
   t.stale = 5s;
   return t;
 }
+
 struct Fixture {
   FakeBackend fake;
   Config cfg = config();
   BridgeService service;
-  explicit Fixture(Timing t = timing(), bool start_ready = true, bool certificate_ack = true,
-                   int ams = 0, int layout = 0)
+
+  explicit Fixture(Timing t = timing(), bool start_ready = true, bool certificate_ack = true, int ams = 0, int layout = 0)
       : service(fake, t, {cfg.http_token, cfg.access_code}) {
     fake.auto_connect = start_ready;
     fake.require_certificate = fake.emit_certificate = certificate_ack;
     fake.ams = ams;
     fake.status_layout = layout;
     service.start();
-    if (start_ready) wait_until([&] { return service.health().ready; });
+    if (start_ready) {
+      wait_until([&] {
+        return service.health().ready;
+      });
+    }
   }
-  ~Fixture() { service.stop(); }
+
+  ~Fixture() {
+    service.stop();
+  }
 };
+
 json body() {
-  return {{"profile", "GFG99"},  {"setting", "GFSG99_15"}, {"type", "PETG"},
-          {"color", "808080FF"}, {"tempMin", 220},         {"tempMax", 260}};
+  return {{"profile", "GFG99"}, {"setting", "GFSG99_15"}, {"type", "PETG"}, {"color", "808080FF"}, {"tempMin", 220}, {"tempMax", 260}};
 }
+
 HttpRequest request(const Config& c) {
-  return {"POST",
-          "/api/v1/ams/0/trays/3/filament",
-          {{"authorization", "Bearer " + c.http_token}, {"content-type", "application/json"}},
-          body().dump()};
+  return {"POST", "/api/v1/ams/0/trays/3/filament", {{"authorization", "Bearer " + c.http_token}, {"content-type", "application/json"}}, body().dump()};
 }
+
 void configuration() {
-  std::map<std::string, std::string> env{{"BAMBU_DEV_ID", "TEST_DEVICE"},
-                                         {"BAMBU_DEV_IP", "127.0.0.1"},
-                                         {"BAMBU_ACCESS_CODE", "TEST_ACCESS"},
-                                         {"BAMBU_HTTP_TOKEN", std::string(32, 'x')}};
+  std::map<std::string, std::string> env{
+      {"BAMBU_DEV_ID", "TEST_DEVICE"}, {"BAMBU_DEV_IP", "127.0.0.1"}, {"BAMBU_ACCESS_CODE", "TEST_ACCESS"}, {"BAMBU_HTTP_TOKEN", std::string(32, 'x')}};
   auto load = [&] {
     return load_config([&](const char* k) -> const char* {
       auto i = env.find(k);
@@ -111,16 +118,17 @@ void configuration() {
     env = previous;
     CHECK(threw);
   };
-  for (auto key : {"BAMBU_DEV_ID", "BAMBU_DEV_IP", "BAMBU_ACCESS_CODE", "BAMBU_HTTP_TOKEN"})
+  for (auto key : {"BAMBU_DEV_ID", "BAMBU_DEV_IP", "BAMBU_ACCESS_CODE", "BAMBU_HTTP_TOKEN"}) {
     invalid(key, "");
-  for (auto port : {"0", "65536", "-1", "abc", "8080oops", "999999999999999999999"})
+  }
+  for (auto port : {"0", "65536", "-1", "abc", "8080oops", "999999999999999999999"}) {
     invalid("BAMBU_HTTP_PORT", port);
+  }
   invalid("BAMBU_HTTP_TOKEN", "short");
   invalid("BAMBU_DEV_IP", "invalid");
   invalid("BAMBU_HTTP_BIND", "invalid");
   invalid("BAMBU_DEV_ID", "id\nlog");
-  auto path =
-      std::filesystem::temp_directory_path() / ("bfb-secret-test-" + std::to_string(getpid()));
+  auto path = std::filesystem::temp_directory_path() / ("bfb-secret-test-" + std::to_string(getpid()));
   {
     std::ofstream f(path);
     f << std::string(40, 's') << "\r\n";
@@ -151,10 +159,13 @@ void configuration() {
   }
   CHECK(threw);
 }
+
 void validation() {
   Fixture f;
   auto r = request(f.cfg);
-  auto check = [&](int code) { CHECK(handle_request(r, f.service, f.cfg).status == code); };
+  auto check = [&](int code) {
+    CHECK(handle_request(r, f.service, f.cfg).status == code);
+  };
   r.body = "{";
   check(400);
   r.body = "[]";
@@ -180,21 +191,21 @@ void validation() {
     r.body = b.dump();
     check(400);
   }
-  for (auto key : {"tempMin", "tempMax"})
+  for (auto key : {"tempMin", "tempMax"}) {
     for (json temp : {json(-1), json(401), json(2.5), json("220"), json(true), json(1e30)}) {
       auto b = body();
       b[key] = temp;
       r.body = b.dump();
       check(400);
     }
+  }
   auto b = body();
   b["tempMin"] = 300;
   r.body = b.dump();
   check(400);
   r.body = body().dump();
-  for (auto path : {"/api/v1/ams/-1/trays/0/filament", "/api/v1/ams/256/trays/0/filament",
-                    "/api/v1/ams/0/trays/4/filament", "/api/v1/ams/999999999999/trays/0/filament",
-                    "/api/v1/ams/a/trays/0/filament"}) {
+  for (auto path : {"/api/v1/ams/-1/trays/0/filament", "/api/v1/ams/256/trays/0/filament", "/api/v1/ams/0/trays/4/filament",
+                    "/api/v1/ams/999999999999/trays/0/filament", "/api/v1/ams/a/trays/0/filament"}) {
     r.path = path;
     check(400);
   }
@@ -210,6 +221,7 @@ void validation() {
   r.body = b.dump();
   check(200);
 }
+
 void state() {
   Fixture developer(timing(), true, false);
   CHECK(developer.service.health().ready);
@@ -232,18 +244,22 @@ void state() {
   CHECK(!f.service.health().ready);
   f.fake.telemetry = true;
   f.fake.auto_connect = true;
-  wait_until([&] { return f.service.health().ready; });
+  wait_until([&] {
+    return f.service.health().ready;
+  });
   h = handle_request({"GET", "/health", {}, ""}, f.service, f.cfg);
   CHECK(h.status == 200);
   j = json::parse(h.body);
-  for (auto key : {"status", "connected", "ready", "reconnecting", "printerId", "printerIp",
-                   "pluginVersion", "firmware", "lastMessageAgeMs"})
+  for (auto key : {"status", "connected", "ready", "reconnecting", "printerId", "printerIp", "pluginVersion", "firmware", "lastMessageAgeMs"}) {
     CHECK(j.contains(key));
+  }
   f.fake.auto_connect = false;
   f.fake.callbacks.connection(false);
   CHECK(!f.service.health().ready);
   f.fake.auto_connect = true;
-  wait_until([&] { return f.service.health().ready; });
+  wait_until([&] {
+    return f.service.health().ready;
+  });
   CHECK(f.fake.connects >= 2);
   auto t = timing();
   t.stale = 10ms;
@@ -251,37 +267,69 @@ void state() {
   Fixture stale(t);
   stale.fake.auto_connect = false;
   stale.fake.telemetry = false;
-  wait_until([&] { return !stale.service.health().ready; });
+  wait_until([&] {
+    return !stale.service.health().ready;
+  });
   CHECK(handle_request({"GET", "/health", {}, ""}, stale.service, stale.cfg).status == 503);
 }
+
 void verification() {
   struct Case {
     const char* error;
     int code;
     std::function<void(FakeBackend&)> setup;
   };
-  std::vector<Case> cases{
-      {"send_failed", 502, [](auto& b) { b.fail_send = true; }},
-      {"printer_rejected", 502, [](auto& b) { b.reject = true; }},
-      {"printer_reply_timeout", 504, [](auto& b) { b.no_reply = true; }},
-      {"printer_reply_timeout", 504, [](auto& b) { b.wrong_sequence = true; }},
-      {"printer_reply_timeout", 504, [](auto& b) { b.wrong_command = true; }},
-      {"verification_request_failed", 502, [](auto& b) { b.fail_verify = true; }},
-      {"verification_timeout", 504, [](auto& b) { b.telemetry = false; }},
-      {"verification_timeout", 504, [](auto& b) { b.wrong_tray = true; }},
-      {"verification_timeout", 504, [](auto& b) { b.pre_reply_only = true; }},
-      {"verification_timeout", 504,
-       [](auto& b) {
-         b.omit_result = true;
-         b.telemetry = false;
-       }},
-      {"verification_timeout", 504,
-       [](auto& b) {
-         b.omit_result = true;
-         b.pre_reply_only = true;
-       }},
-      {"printer_not_ready", 503, [](auto& b) { b.disconnect_write = true; }}};
-  for (int ams : {0, external_left_id, external_right_id})
+
+  std::vector<Case> cases{{"send_failed", 502,
+                           [](auto& b) {
+                             b.fail_send = true;
+                           }},
+                          {"printer_rejected", 502,
+                           [](auto& b) {
+                             b.reject = true;
+                           }},
+                          {"printer_reply_timeout", 504,
+                           [](auto& b) {
+                             b.no_reply = true;
+                           }},
+                          {"printer_reply_timeout", 504,
+                           [](auto& b) {
+                             b.wrong_sequence = true;
+                           }},
+                          {"printer_reply_timeout", 504,
+                           [](auto& b) {
+                             b.wrong_command = true;
+                           }},
+                          {"verification_request_failed", 502,
+                           [](auto& b) {
+                             b.fail_verify = true;
+                           }},
+                          {"verification_timeout", 504,
+                           [](auto& b) {
+                             b.telemetry = false;
+                           }},
+                          {"verification_timeout", 504,
+                           [](auto& b) {
+                             b.wrong_tray = true;
+                           }},
+                          {"verification_timeout", 504,
+                           [](auto& b) {
+                             b.pre_reply_only = true;
+                           }},
+                          {"verification_timeout", 504,
+                           [](auto& b) {
+                             b.omit_result = true;
+                             b.telemetry = false;
+                           }},
+                          {"verification_timeout", 504,
+                           [](auto& b) {
+                             b.omit_result = true;
+                             b.pre_reply_only = true;
+                           }},
+                          {"printer_not_ready", 503, [](auto& b) {
+                             b.disconnect_write = true;
+                           }}};
+  for (int ams : {0, external_left_id, external_right_id}) {
     for (auto& c : cases) {
       Fixture f;
       c.setup(f.fake);
@@ -291,11 +339,11 @@ void verification() {
       CHECK(r.status == c.code);
       CHECK(json::parse(r.body)["error"] == c.error);
     }
+  }
   for (int mismatch : {1, 2, 3, 4, 5, 6, 7, 9, 10, 11}) {
     Fixture mismatch_fixture;
     mismatch_fixture.fake.mismatch = mismatch;
-    CHECK(mismatch_fixture.service.set_filament(0, 3, mismatch_fixture.fake.loaded).error ==
-          "verification_timeout");
+    CHECK(mismatch_fixture.service.set_filament(0, 3, mismatch_fixture.fake.loaded).error == "verification_timeout");
   }
   Fixture absent_setting;
   absent_setting.fake.mismatch = 8;
@@ -310,7 +358,7 @@ void verification() {
   CHECK(j["trayId"] == 3);
   CHECK(j["sequenceId"].is_string());
   CHECK(j["elapsedMs"].is_number_integer());
-  for (bool omit_result : {false, true})
+  for (bool omit_result : {false, true}) {
     for (int tray = 0; tray < 4; ++tray) {
       Fixture ack;
       ack.fake.omit_result = omit_result;
@@ -324,7 +372,9 @@ void verification() {
       CHECK(ack.fake.last_command["slot_id"] == tray);
       CHECK(ack.fake.last_command["tray_id"] == tray);
     }
+  }
 }
+
 void slot_observations() {
   auto t = timing();
   t.stale = 100ms;
@@ -350,20 +400,14 @@ void slot_observations() {
   CHECK(!json::parse(response.body).contains("verified"));
   CHECK(json::parse(response.body)["metadataCleared"] == false);
   CHECK(json::parse(response.body)["metadataClearedAgeMs"].is_number_integer());
-  f.fake.callbacks.message(
-      R"({"print":{"command":"push_status","ams":{"tray_exist_bits":"not hex","tray_reading_bits":{}} ,"gcode_state":"IDLE"}})");
+  f.fake.callbacks.message(R"({"print":{"command":"push_status","ams":{"tray_exist_bits":"not hex","tray_reading_bits":{}} ,"gcode_state":"IDLE"}})");
   CHECK(f.service.slot_state(0, 3)["present"] == true);
   auto observe_metadata = [&](json slot, int ams = 0) {
-    f.fake.callbacks.message(json{{"print",
-                                   {{"command", "push_status"},
-                                    {"ams",
-                                     {{"ams", json::array({{{"id", std::to_string(ams)},
-                                                            {"tray", json::array({slot})}}})}}}}}}
-                                 .dump());
+    f.fake.callbacks.message(
+        json{{"print", {{"command", "push_status"}, {"ams", {{"ams", json::array({{{"id", std::to_string(ams)}, {"tray", json::array({slot})}}})}}}}}}.dump());
     return f.service.slot_state(ams, 3);
   };
-  const json empty{{"id", "3"},        {"tray_info_idx", ""},  {"tray_type", ""},
-                   {"setting_id", ""}, {"nozzle_temp_min", 0}, {"nozzle_temp_max", "0"}};
+  const json empty{{"id", "3"}, {"tray_info_idx", ""}, {"tray_type", ""}, {"setting_id", ""}, {"nozzle_temp_min", 0}, {"nozzle_temp_max", "0"}};
   CHECK(observe_metadata(empty)["metadataCleared"] == true);
   auto no_setting = empty;
   no_setting.erase("setting_id");
@@ -375,8 +419,7 @@ void slot_observations() {
     CHECK(observe_metadata(partial)["metadataCleared"].is_null());
   }
   CHECK(observe_metadata({{"id", "3"}})["metadataCleared"].is_null());
-  for (auto field :
-       {"tray_info_idx", "tray_type", "setting_id", "nozzle_temp_min", "nozzle_temp_max"}) {
+  for (auto field : {"tray_info_idx", "tray_type", "setting_id", "nozzle_temp_min", "nozzle_temp_max"}) {
     auto populated = empty;
     populated[field] = std::string(field).find("nozzle_temp_") == 0 ? json(200) : json("PLA");
     CHECK(observe_metadata(populated)["metadataCleared"] == false);
@@ -411,6 +454,7 @@ void slot_observations() {
   CHECK(f.service.slot_state(0, 3)["metadataClearedAgeMs"] == -1);
   CHECK(handle_request(r, f.service, f.cfg).status == 503);
 }
+
 void external() {
   for (int ams : {external_left_id, external_right_id}) {
     // External-only status must also establish readiness.
@@ -467,6 +511,7 @@ void external() {
   Fixture legacy(timing(), true, true, external_right_id, 1);
   CHECK(legacy.service.set_filament(external_right_id, 0, legacy.fake.loaded).verified);
 }
+
 void protocol() {
   // Golden single-color commands: Bambu Studio command_ams_filament_settings,
   // da8b44ee34dd349f2ae0df3f1cbae366df482354, DeviceManager.cpp:1691-1722.
@@ -474,9 +519,8 @@ void protocol() {
     int ams, tray;
     const char* fixture;
   };
-  for (const auto address :
-       {Address{0, 2, "ams-0-tray-2.json"}, Address{254, 0, "external-deputy.json"},
-        Address{255, 0, "external-main.json"}}) {
+
+  for (const auto address : {Address{0, 2, "ams-0-tray-2.json"}, Address{254, 0, "external-deputy.json"}, Address{255, 0, "external-main.json"}}) {
     std::ifstream file(std::filesystem::path(BFB_PROTOCOL_GOLDEN_DIR) / address.fixture);
     CHECK(file.good());
     const auto golden = json::parse(file);
@@ -503,6 +547,7 @@ void protocol() {
     }
   }
 }
+
 class LogCapture {
  public:
   LogCapture() {
@@ -513,18 +558,22 @@ class LogCapture {
     CHECK(original_ >= 0);
     CHECK(dup2(fileno(file_), STDOUT_FILENO) >= 0);
   }
+
   ~LogCapture() {
     std::cout.flush();
     dup2(original_, STDOUT_FILENO);
     close(original_);
     std::fclose(file_);
   }
+
   std::string contents() {
     std::cout.flush();
     std::rewind(file_);
     std::string result;
     char buffer[4096];
-    while (auto count = std::fread(buffer, 1, sizeof(buffer), file_)) result.append(buffer, count);
+    while (auto count = std::fread(buffer, 1, sizeof(buffer), file_)) {
+      result.append(buffer, count);
+    }
     return result;
   }
 
@@ -532,6 +581,7 @@ class LogCapture {
   FILE* file_ = nullptr;
   int original_ = -1;
 };
+
 void logging() {
   Fixture f;
   LogCapture capture;
@@ -578,10 +628,9 @@ void logging() {
   f.fake.reject = true;
   CHECK(handle_request(r, f.service, f.cfg).status == 502);
   auto output = capture.contents();
-  for (const auto& secret :
-       {f.cfg.http_token, f.cfg.access_code, std::string("UNLOGGED_PRIVATE_EXTRA"),
-        std::string("UNLOGGED_WRONG_TOKEN")})
+  for (const auto& secret : {f.cfg.http_token, f.cfg.access_code, std::string("UNLOGGED_PRIVATE_EXTRA"), std::string("UNLOGGED_WRONG_TOKEN")}) {
     CHECK(output.find(secret) == std::string::npos);
+  }
   CHECK(output.find("UNLOGGED_REPLY_PAYLOAD") == std::string::npos);
   std::map<unsigned long long, json> received;
   std::set<std::string> sent_sequences, timeout_reasons;
@@ -591,7 +640,9 @@ void logging() {
   std::istringstream lines(output);
   std::string line;
   while (std::getline(lines, line)) {
-    if (line.rfind("[http] ", 0) != 0 && line.rfind("[command] ", 0) != 0) continue;
+    if (line.rfind("[http] ", 0) != 0 && line.rfind("[command] ", 0) != 0) {
+      continue;
+    }
     auto event = json::parse(line.substr(line.find(' ') + 1));
     CHECK(event["time"].is_string());
     if (event["event"] == "request_received") {
@@ -612,7 +663,9 @@ void logging() {
     if (event["event"] == "send") {
       sent_sequences.insert(event["sequenceId"].get<std::string>());
       CHECK(event["wireSlotId"] == (event["amsId"] == 254 ? 0 : 3));
-      if (event["amsId"] == 254) CHECK(event["wireTrayId"] == 254);
+      if (event["amsId"] == 254) {
+        CHECK(event["wireTrayId"] == 254);
+      }
     }
     if (event["event"] == "reply_received") {
       CHECK(event["reply_received"] == true);
@@ -645,16 +698,16 @@ void logging() {
     if (event.value("outcome", "") == "verification_timeout") {
       CHECK(event["replyAccepted"] == true);
       timeout_reasons.insert(event["reason"].get<std::string>());
-      if (event["reason"] == "slot_metadata_mismatch")
+      if (event["reason"] == "slot_metadata_mismatch") {
         CHECK(event["mismatchedFields"] == "tray_info_idx");
+      }
     }
   }
-  CHECK(saw_filament && saw_missing_profile && saw_temp && saw_reply_timeout &&
-        saw_correlated_success);
+  CHECK(saw_filament && saw_missing_profile && saw_temp && saw_reply_timeout && saw_correlated_success);
   CHECK(saw_missing_result && saw_success_result && saw_rejected_reply);
-  CHECK(timeout_reasons == std::set<std::string>({"no_fresh_status", "target_slot_missing",
-                                                  "slot_metadata_mismatch"}));
+  CHECK(timeout_reasons == std::set<std::string>({"no_fresh_status", "target_slot_missing", "slot_metadata_mismatch"}));
 }
+
 void failure_diagnostics() {
   {
     Fixture f;
@@ -672,10 +725,7 @@ void failure_diagnostics() {
     Fixture f;
     LogCapture capture;
     f.fake.reject = true;
-    f.fake.reply_overrides = {{"code", 19},
-                              {"message", "slot unavailable"},
-                              {"msg", json::object()},
-                              {"unknown", "PRIVATE_PAYLOAD"}};
+    f.fake.reply_overrides = {{"code", 19}, {"message", "slot unavailable"}, {"msg", json::object()}, {"unknown", "PRIVATE_PAYLOAD"}};
     auto r = request(f.cfg);
     if (clear) {
       r.method = "DELETE";
@@ -744,32 +794,27 @@ void failure_diagnostics() {
   }
   {
     Fixture f;
-    f.fake.callbacks.message(json{{"print",
-                                   {{"command", "push_status"},
-                                    {"gcode_state", "IDLE"},
-                                    {"ams_status", 0},
-                                    {"print_error", 0},
-                                    {"unknown", "PRIVATE_STATUS"}}}}
-                                 .dump());
+    f.fake.callbacks.message(
+        json{{"print", {{"command", "push_status"}, {"gcode_state", "IDLE"}, {"ams_status", 0}, {"print_error", 0}, {"unknown", "PRIVATE_STATUS"}}}}.dump());
     f.fake.reject = true;
     auto body = json::parse(handle_request(request(f.cfg), f.service, f.cfg).body);
-    CHECK(body["diagnostics"]["printerState"] ==
-          json({{"gcode_state", "IDLE"}, {"ams_status", 0}, {"print_error", 0}}));
+    CHECK(body["diagnostics"]["printerState"] == json({{"gcode_state", "IDLE"}, {"ams_status", 0}, {"print_error", 0}}));
     CHECK(body["diagnostics"]["printerStateAgeMs"].get<long long>() >= 0);
     CHECK(body.dump().find("PRIVATE_STATUS") == std::string::npos);
   }
 }
+
 void concurrency() {
   auto t = timing();
   t.reply = 1s;
   Fixture f(t);
   f.fake.hold_write = true;
-  auto first =
-      std::async(std::launch::async, [&] { return f.service.set_filament(0, 3, f.fake.loaded); });
+  auto first = std::async(std::launch::async, [&] {
+    return f.service.set_filament(0, 3, f.fake.loaded);
+  });
   f.fake.wait_write(1);
   auto second = std::async(std::launch::async, [&] {
-    return f.service.set_filament(external_left_id, 0,
-                                  {"GFG99", "GFSG99_15", "PETG", "808080FF", 220, 260});
+    return f.service.set_filament(external_left_id, 0, {"GFG99", "GFSG99_15", "PETG", "808080FF", 220, 260});
   });
   CHECK(handle_request({"GET", "/health", {}, ""}, f.service, f.cfg).status == 200);
   f.fake.hold_write = false;
@@ -779,30 +824,28 @@ void concurrency() {
   CHECK(f.fake.writes == 2);
   {
     std::lock_guard<std::mutex> lock(f.fake.mutex);
-    CHECK(std::set<std::string>(f.fake.sequences.begin(), f.fake.sequences.end()).size() ==
-          f.fake.sequences.size());
+    CHECK(std::set<std::string>(f.fake.sequences.begin(), f.fake.sequences.end()).size() == f.fake.sequences.size());
   }
   f.fake.hold_write = true;
   auto interrupted = std::async(std::launch::async, [&] {
-    return f.service.set_filament(external_right_id, 0,
-                                  {"GFG99", "GFSG99_15", "PETG", "808080FF", 220, 260});
+    return f.service.set_filament(external_right_id, 0, {"GFG99", "GFSG99_15", "PETG", "808080FF", 220, 260});
   });
   f.fake.wait_write(3);
   f.fake.callbacks.connection(false);
   CHECK(interrupted.get().error == "printer_not_ready");
-  wait_until([&] { return f.service.health().ready; });
+  wait_until([&] {
+    return f.service.health().ready;
+  });
   // Late success from the interrupted operation cannot verify the next one.
   f.fake.reply();
   f.fake.hold_write = false;
   CHECK(f.service.set_filament(0, 3, f.fake.loaded).verified);
 }
+
 void clear_filament() {
   auto clear_request = [](const Config& c, int ams = 0, int tray = 2) {
     return HttpRequest{
-        "DELETE",
-        "/api/v1/ams/" + std::to_string(ams) + "/trays/" + std::to_string(tray) + "/filament",
-        {{"authorization", "Bearer " + c.http_token}},
-        ""};
+        "DELETE", "/api/v1/ams/" + std::to_string(ams) + "/trays/" + std::to_string(tray) + "/filament", {{"authorization", "Bearer " + c.http_token}}, ""};
   };
   Fixture f;
   auto r = clear_request(f.cfg);
@@ -810,16 +853,14 @@ void clear_filament() {
   CHECK(handle_request(r, f.service, f.cfg).status == 401);
   r.headers["authorization"] = "Bearer wrong";
   CHECK(handle_request(r, f.service, f.cfg).status == 401);
-  for (const auto* path : {"/api/v1/ams/256/trays/0/filament", "/api/v1/ams/0/trays/4/filament",
-                           "/api/v1/ams/bad/trays/0/filament"}) {
+  for (const auto* path : {"/api/v1/ams/256/trays/0/filament", "/api/v1/ams/0/trays/4/filament", "/api/v1/ams/bad/trays/0/filament"}) {
     r = clear_request(f.cfg);
     r.path = path;
     CHECK(handle_request(r, f.service, f.cfg).status == 400);
   }
   for (int ams : {0, 254, 255}) {
     Fixture target;
-    auto response = handle_request(clear_request(target.cfg, ams, ams == 0 ? 2 : 0), target.service,
-                                   target.cfg);
+    auto response = handle_request(clear_request(target.cfg, ams, ams == 0 ? 2 : 0), target.service, target.cfg);
     CHECK(response.status == 200);
     auto result = json::parse(response.body);
     CHECK(result["status"] == "cleared");
@@ -828,9 +869,7 @@ void clear_filament() {
     CHECK(result["trayId"] == (ams == 0 ? 2 : 0));
     auto payload = target.fake.last_write;
     payload["print"]["sequence_id"] = "<sequence_id>";
-    std::string name = ams == 0     ? "reset-ams-0-tray-2"
-                       : ams == 254 ? "reset-external-deputy"
-                                    : "reset-external-main";
+    std::string name = ams == 0 ? "reset-ams-0-tray-2" : ams == 254 ? "reset-external-deputy" : "reset-external-main";
     std::ifstream input(std::string(BFB_PROTOCOL_GOLDEN_DIR) + "/" + name + ".json");
     json golden;
     input >> golden;
@@ -894,8 +933,7 @@ void clear_filament() {
   }
   {
     Fixture disconnected(timing(), false);
-    CHECK(handle_request(clear_request(disconnected.cfg), disconnected.service, disconnected.cfg)
-              .status == 503);
+    CHECK(handle_request(clear_request(disconnected.cfg), disconnected.service, disconnected.cfg).status == 503);
   }
   {
     LogCapture capture;
@@ -909,12 +947,12 @@ void clear_filament() {
   CHECK(f.service.clear_filament(0, 3).error == "verification_timeout");
   Fixture serialized;
   serialized.fake.hold_write = true;
-  auto first =
-      std::async(std::launch::async, [&] { return serialized.service.clear_filament(0, 3); });
+  auto first = std::async(std::launch::async, [&] {
+    return serialized.service.clear_filament(0, 3);
+  });
   serialized.fake.wait_write(1);
   auto second = std::async(std::launch::async, [&] {
-    return serialized.service.set_filament(0, 3,
-                                           {"GFG99", "GFSG99_15", "PETG", "808080FF", 220, 260});
+    return serialized.service.set_filament(0, 3, {"GFG99", "GFSG99_15", "PETG", "808080FF", 220, 260});
   });
   CHECK(second.wait_for(5ms) == std::future_status::timeout);
   CHECK(serialized.fake.writes == 1);
@@ -924,6 +962,7 @@ void clear_filament() {
   CHECK(second.get().verified);
   CHECK(serialized.fake.writes == 2);
 }
+
 std::string wire(int port, const std::string& request) {
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   CHECK(fd >= 0);
@@ -943,11 +982,13 @@ std::string wire(int port, const std::string& request) {
   std::string response;
   char buffer[4096];
   ssize_t n;
-  while ((n = recv(fd, buffer, sizeof(buffer), 0)) > 0)
+  while ((n = recv(fd, buffer, sizeof(buffer), 0)) > 0) {
     response.append(buffer, static_cast<std::size_t>(n));
+  }
   close(fd);
   return response;
 }
+
 void http() {
   Fixture f;
   CHECK(handle_request({"GET", "/health", {}, ""}, f.service, f.cfg).status == 200);
@@ -978,18 +1019,15 @@ void http() {
   server.start();
   auto response = wire(server.port(), "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
   CHECK(response.find("HTTP/1.1 200") == 0);
-  response = wire(server.port(),
-                  "POST /api/v1/ams/0/trays/3/filament HTTP/1.1\r\nContent-Length: 65537\r\n\r\n");
+  response = wire(server.port(), "POST /api/v1/ams/0/trays/3/filament HTTP/1.1\r\nContent-Length: 65537\r\n\r\n");
   CHECK(response.find("HTTP/1.1 413") == 0);
-  response = wire(server.port(),
-                  "POST /api/v1/ams/0/trays/3/filament HTTP/1.1\r\nContent-Length: 1oops\r\n\r\n");
+  response = wire(server.port(), "POST /api/v1/ams/0/trays/3/filament HTTP/1.1\r\nContent-Length: 1oops\r\n\r\n");
   CHECK(response.find("HTTP/1.1 400") == 0);
   response = wire(server.port(), "GET /api/v1/capabilities HTTP/1.1\r\n\r\n");
   CHECK(response.find("HTTP/1.1 401") == 0);
   CHECK(response.find("WWW-Authenticate: Bearer") != std::string::npos);
-  auto raw = "POST /api/v1/ams/0/trays/3/filament HTTP/1.1\r\nAuthorization: Bearer " +
-             c.http_token + "\r\nContent-Type: application/json\r\nContent-Length: " +
-             std::to_string(body().dump().size()) + "\r\n\r\n" + body().dump();
+  auto raw = "POST /api/v1/ams/0/trays/3/filament HTTP/1.1\r\nAuthorization: Bearer " + c.http_token +
+             "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body().dump().size()) + "\r\n\r\n" + body().dump();
   response = wire(server.port(), raw);
   CHECK(response.find("HTTP/1.1 200") == 0);
   CHECK(json::parse(response.substr(response.find("\r\n\r\n") + 4))["verified"] == true);
@@ -997,8 +1035,7 @@ void http() {
     auto external_raw = raw;
     auto start = external_raw.find("/ams/0/");
     CHECK(start != std::string::npos);
-    external_raw.replace(start, std::string("/ams/0/trays/3/").size(),
-                         "/ams/" + std::to_string(ams) + "/trays/0/");
+    external_raw.replace(start, std::string("/ams/0/trays/3/").size(), "/ams/" + std::to_string(ams) + "/trays/0/");
     response = wire(server.port(), external_raw);
     CHECK(response.find("HTTP/1.1 200") == 0);
     auto result = json::parse(response.substr(response.find("\r\n\r\n") + 4));
@@ -1006,9 +1043,7 @@ void http() {
     CHECK(result["amsId"] == ams);
     CHECK(result["trayId"] == 0);
   }
-  response = wire(server.port(),
-                  "DELETE /api/v1/ams/255/trays/0/filament HTTP/1.1\r\nAuthorization: Bearer " +
-                      c.http_token + "\r\n\r\n");
+  response = wire(server.port(), "DELETE /api/v1/ams/255/trays/0/filament HTTP/1.1\r\nAuthorization: Bearer " + c.http_token + "\r\n\r\n");
   CHECK(response.find("HTTP/1.1 200") == 0);
   CHECK(json::parse(response.substr(response.find("\r\n\r\n") + 4))["status"] == "cleared");
   server.stop();
@@ -1016,30 +1051,31 @@ void http() {
 int main(int argc, char** argv) try {
   CHECK(argc == 2);
   std::string suite = argv[1];
-  if (suite == "config")
+  if (suite == "config") {
     configuration();
-  else if (suite == "validation")
+  } else if (suite == "validation") {
     validation();
-  else if (suite == "service") {
+  } else if (suite == "service") {
     state();
     slot_observations();
-  } else if (suite == "verification")
+  } else if (suite == "verification") {
     verification();
-  else if (suite == "external")
+  } else if (suite == "external") {
     external();
-  else if (suite == "protocol")
+  } else if (suite == "protocol") {
     protocol();
-  else if (suite == "logging") {
+  } else if (suite == "logging") {
     logging();
     failure_diagnostics();
-  } else if (suite == "concurrency")
+  } else if (suite == "concurrency") {
     concurrency();
-  else if (suite == "clear")
+  } else if (suite == "clear") {
     clear_filament();
-  else if (suite == "http")
+  } else if (suite == "http") {
     http();
-  else
+  } else {
     CHECK(false);
+  }
   std::cout << suite << " passed\n";
   return 0;
 } catch (const std::exception& e) {

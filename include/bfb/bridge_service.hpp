@@ -9,27 +9,33 @@
 
 #include "bfb/backend.hpp"
 #include "bfb/types.hpp"
+
 namespace bfb {
 class BridgeService {
  public:
-  BridgeService(Backend& backend, Timing timing = {},
-                std::vector<std::string> diagnostic_secrets = {});
+  BridgeService(Backend& backend, Timing timing = {}, std::vector<std::string> diagnostic_secrets = {});
   ~BridgeService();
   void start();
   void stop();
   Health health() const;
   nlohmann::json slot_state(int ams_id, int tray_id) const;
   nlohmann::json read_slot_state(int ams_id, int tray_id);
-  std::string backend_name() const { return backend_.name(); }
-  std::string plugin_version() const { return backend_.version(); }
+
+  std::string backend_name() const {
+    return backend_.name();
+  }
+
+  std::string plugin_version() const {
+    return backend_.version();
+  }
+
   WriteResult set_filament(int ams_id, int tray_id, const Filament& filament);
 
   WriteResult clear_filament(int ams_id, int tray_id);
 
  private:
   enum class Operation { Set, Clear };
-  WriteResult write_filament(int ams_id, int tray_id, const Filament& filament,
-                             Operation operation);
+  WriteResult write_filament(int ams_id, int tray_id, const Filament& filament, Operation operation);
   void on_connection(bool connected);
   void on_message(const std::string& message);
   void run();
@@ -49,12 +55,15 @@ class BridgeService {
   std::string firmware_;
   Clock::time_point last_status_{};
   nlohmann::json printer_state_ = nlohmann::json::object();
+
   struct Observation {
     nlohmann::json value;
     Clock::time_point received;
   };
+
   std::map<std::string, Observation> observations_;
   unsigned long long sequence_ = 20000, status_counter_ = 0, epoch_ = 0;
+
   struct Pending {
     bool active = false, reply = false, accepted = false, verify = false, matches = false;
     unsigned long long fresh_statuses = 0;
