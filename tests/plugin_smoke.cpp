@@ -2,6 +2,7 @@
 #include <iostream>
 
 #include "bfb/backend.hpp"
+
 // Explicit packaging check only: not registered in CTest, no printer connection.
 int main(int argc, char** argv) try {
   if (argc != 2) {

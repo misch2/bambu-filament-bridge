@@ -8,6 +8,7 @@
 #include "bfb/bridge_service.hpp"
 #include "bfb/config.hpp"
 #include "bfb/http_server.hpp"
+
 int main() try {
   // Block before creating plugin/HTTP threads; sigwait handles shutdown without
   // running non-signal-safe C++ code in an asynchronous signal handler.

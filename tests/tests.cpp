@@ -1048,6 +1048,7 @@ void http() {
   CHECK(json::parse(response.substr(response.find("\r\n\r\n") + 4))["status"] == "cleared");
   server.stop();
 }
+
 int main(int argc, char** argv) try {
   CHECK(argc == 2);
   std::string suite = argv[1];
